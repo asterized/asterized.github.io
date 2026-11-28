@@ -6,6 +6,8 @@ categories: jekyll update
 katex: true
 ---
 
+Update: apparently this was posted on [jedisct1's twitter](https://x.com/jedisct1/status/1848494306400649669)? This was completely unexpected for my first blog post. Unfortunately, it's under an old URL and username, but the original post is archived on [The Internet Archive](https://web.archive.org/web/20250130095028/https://somehybrid.github.io/jekyll/update/2024/10/14/hash-collisions.html).
+
 I was overanalyzing two sum (as one does), trying to figure out its *actual* time complexity (\$O(n^2 \log m)\$ where `m` is the largest number in the set, as opposed to the liars who say its \$O(n)\$), when I stumbled upon [this comment](https://github.com/python/cpython/blob/ce740d46246b28bb675ba9d62214b59be9b8411e/Python/pyhash.c#L31-L32) in the CPython source code:
 {% highlight c %}
 /* For numeric types, the hash of a number x is based on the reduction
