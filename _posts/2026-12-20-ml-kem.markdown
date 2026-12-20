@@ -1,0 +1,124 @@
+---
+layout: post
+title:  "Explanation of ML-KEM"
+date:   2026-11-15 09:18:23
+categories: jekyll update
+katex: false
+---
+
+This is a description of ML-KEM made primarily for my own benefit. Feel free to read, but tracing along with pen and paper is probably recommended.
+
+## LWE
+
+ML-KEM is based on a mathematical problem called [Learning With Errors](https://en.wikipedia.org/wiki/Learning_with_errors), which is conjectured to be hard to solve (no cryptography can be based a problems *proven* to be hard to solve, because P ?= NP). LWE is based on the difficulty of recovering a hidden vector from a series of linear equations. As an example:
+
+Given:
+
+$$
+\begin{aligned}
+4x + y &= 16 \\
+2x + 7y &= 34 \\
+\end{aligned}
+$$
+
+, what are the values of $x$ and $y$? This is a pretty simple problem to solve with elementary methods (if you tried it, you should've gotten $x = 3, y = 4$), and with larger systems with many more variables, you can use [Gaussian elimination](https://en.wikipedia.org/wiki/Gaussian_elimination) to solve quickly with a computer. It turns out, with the same method, it's still easy to find the values of $x$ and $y$ (mod a number $n$) even if you only had the values modulo a common modulus $n$.
+
+Here's an example of an LWE problem though.
+
+$$
+\begin{aligned}
+6x + 3y + e_1 &= 72 \\
+7x + 2y + e_2 &= 39 \\
+&...
+\end{aligned}
+$$
+
+The LWE problem is that even if you had arbitrarily many of these systems of equations (without knowing $x$, $y$, and $e_2$), it is still difficult to recover the values of $x$ and $y$, even if $e_n$ was a small number.
+
+There's another way to state this equivalently, and that is that given an arbitrary number of "samples" (values of) the pair $(\mathbf{A}, \braket{\mathbf{A}, \mathbf{s}} + \mathbf{e})$, where $\mathbf{e}$ is a vector of small integer error values not made public, $\mathbf{A}$ is a matrix, $\mathbf{s}$ is a secret vector, and $\braket{\mathbf{A}, \mathbf{s}}$ denotes the matrix $\mathbf{A}$ multiplied by $\mathbf{s}$ over a vector space, it is difficult to recover $\mathbf{s}$. This seems intimidating, but turns out to be exactly equivalent to the description above.
+
+### MLWE
+MLWE is a variant of LWE, where instead of using normal integers, you can use arbitrary rings. In ML-KEM, the ring $\mathbb{Z}_q/(X^{256} + 1)$, which seems complicated, but is the ring of polynomials of degree less than 256, whose coefficients are taken modulo a constant $q$. Rings turn out to work similarly to the integers (a ring is a generalization of integers), so most operations work the same, except with polynomials instead of integers.
+
+# ML-KEM
+This description is in no way comprehensive, and only describes the encryption function (this will be elaborated on later)
+
+### The NTT
+The NTT operation and its inverse is used a lot, but it doesn't change the result, just makes operations faster, so it won't be described or used
+
+## Key generation
+A matrix of polynomials $\mathbf{A}$ is randomly generated, along with polynomial vectors $\mathbf{s}$ and $\mathbf{e}$, all taken mod a constant $q$ (3329, but this isn't important). Notably, the values of $\mathbf{s}$ and $\mathbf{e}$ are small values between $[-3, 3]$ (this is important!). The algorithm returns the public key, $\mathbf{As + e}$ (it's $\braket{\mathbf{A}, \mathbf{s}} + \mathbf{e}$ but that's a lot of effort to write so I'll ignore the brakets), and the secret key, $\mathbf{s}$.
+
+In the private key, along with $\mathbf{As + e}$, it adds a value $\rho$, which can be used to recreate $\mathbf{A}$ later.
+
+Some notes:
+
+- $\mathbf{s}$ and $\mathbf{e}$ are small. This is for rounding (you'll see later)
+- This is literally the LWE problem from above. You are given $\mathbf{A}$ (in the form of $\rho$, which can be transformed back) and $\mathbf{As + e}$, and finding $\mathbf{s}$ is the hard problem
+
+## Encryption
+Notation: $\mathbf{t}$ is the public key and $m$ is the message
+
+1. $\mathbf{A}$ is regenerated from $\rho$
+2. $\mathbf{r}$ and $\mathbf{e_1}$ is randomly generated. These are also small vector values (between $[-3, 3]$, which I'll omit from now on and just denote by saying "small")
+3. $e_2$ is generated, a small value (not a vector this time!)
+4. The vector $\mathbf{u} = \mathbf{Ar + e_1}$ is calculated  
+Note: this is the LWE problem again
+5. The (integer) value $v = \mathbf{tr} + e_2 + m \cdot \Delta$ is calculated  
+Note:
+- $\Delta$ is a scalar constant. This will be important (the value isn't though)
+- $\mathbf{tr}$ is a dot product, so the value is integer  
+It should be hard for the attacker to find $m$ as the only value known to the attacker is $\mathbf{t}$, and all the other values vary. This is pretty informal but it should be relatively intuitive.
+6. the pair $(\lfloor\frac{\mathbf{u}}{\Delta}\rceil, \lfloor\frac{v}{\Delta}\rceil)$ is returned as ciphertext.  
+Note:
+- Scalar multiplication is distributive over vector addition.
+- Because of this, $\lfloor\frac{\mathbf{u}}{\Delta}\rceil$ becomes $\mathbf{\mathbf{Ar} \cdot \Delta^{-1} + \mathbf{e_1} \cdot \Delta^{-1} + \mathbf{r_1}}$ (division is multiplication by inverse), and $\mathbf{r_1}$ is a small error introduced by rounding (it doesn't affect the LWE problem)
+- Here, this division just shrinks everything down
+- Similarly for $v$ (however $m$ is still preserved because it's multiplied by $\Delta$!)
+
+## Decryption
+Notation: $\mathbf{s}$ is the secret key
+
+1. $\mathbf{v}$ and $\mathbf{s}$ are recovered by multiplying by $\Delta$ (there is a small rounding error though)
+2. $m$ is taken to be $\lfloor\frac{v - \mathbf{s} \cdot u}{\Delta}\rceil$ (where the multiplication is a dot product, which is also distributive!).
+3. The original message $m$ is returned.
+
+...?
+
+Working this out:
+
+$$
+\begin{aligned}
+\mathbf{s} \cdot u \\
+= \mathbf{s} \cdot (\mathbf{Ar} + \mathbf{e_1} + \mathbf{r_1}) \\
+= \mathbf{Ars} + \mathbf{e_1s + r_1} \\
+\end{aligned}
+$$
+
+and (remember that $\mathbf{t}$ is the public key, which is $\mathbf{As + e}$)
+$$
+\begin{aligned}
+v - \mathbf{s} \cdot u \\
+&= \mathbf{tr} + e_2 + m \cdot \Delta - \mathbf{Ars} - \mathbf{e_1s + r_1} \\
+&= \mathbf{Asr} + \mathbf{er} + e_2 + m \cdot \Delta + r_2 - \mathbf{Ars} - \mathbf{e_1s + r_1} \\
+&= \mathbf{er} + e_2 + m \cdot \Delta + r_2 + \mathbf{e_1s + r_1}
+\end{aligned}
+$$
+
+Now note that every one of these values (except $m \cdot \Delta$) are small. Because of this, $\lfloor\frac{v - \mathbf{s} \cdot u}{\Delta}\rceil$ causes them to go to zero, returning $m$ (I don't exactly know how this works either). 
+
+# Conclusion
+
+That's it. But wait, the nonexistent hypothetical reader in my head, or alternately the pupil in a Socratic dialogue exclaims, this is a public key encryption function, and not a key encapsulation mechanism. And also, this surprisingly astute hypothetical reader exclaims, this is an insecure algorithm as it does not satisfy IND-CCA.
+
+## IND-CCA
+
+IND-CCA is a description of a public key algorithm's security modeled with a "game". In this game, there is a "challenger" with a secret private key, and an "attacker". The attacker gives the challenger two messages, and the challenger gives back the encrypted version of one of them. The attacker is able to decrypt any message except the one they're given. If the attacker manages to guess which of the two messages were encrypted at a non-negligible probability above 50%, the challenger "wins" the game and the algorithm is not IND-CCA.
+
+Why is it not IND-CCA? Because the attacker can just take the encrypted message, add 1, and decrypt it, as it's a different ciphertext and the rounding removes the error value.
+
+This is solved using the [Fujisaki Okamoto transformation](https://en.wikipedia.org/wiki/Fujisaki-Okamoto_transformation), with a great description on [Sophie Schmieg's blog](https://keymaterial.net/2024/09/14/unbindable-kemmy-schmidt/). It's rather simple, and it doesn't add anything I don't describe already.
+
+## Converting it into a KEM
+it literally just randomly generates a key and encrypts it. that's the KEM.
+
